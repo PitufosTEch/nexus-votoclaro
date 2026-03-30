@@ -6,22 +6,23 @@ import { useMemo } from 'react'
 import { PartidoBadge, Badge } from '@/components/ui/badge'
 import { VoteBar } from '@/components/charts/vote-bar'
 import { StatsGrid } from '@/components/charts/stats-cards'
-import { legisladoresDemo, votacionesDemo } from '@/lib/seed-data'
+import { legisladoresDemo, getVotosLegislador, getEstadisticasLegislador } from '@/lib/seed-data'
+
+const votoLabels: Record<string, string> = {
+  a_favor: 'A favor', en_contra: 'En contra', abstencion: 'Abstencion', pareo: 'Pareo', ausente: 'Ausente'
+}
+const votoColors: Record<string, string> = {
+  a_favor: 'bg-green-100 text-green-800', en_contra: 'bg-red-100 text-red-800',
+  abstencion: 'bg-yellow-100 text-yellow-800', pareo: 'bg-purple-100 text-purple-800', ausente: 'bg-gray-100 text-gray-500'
+}
 
 export default function LegisladorDetallePage() {
   const params = useParams()
   const id = Number(params.id)
 
   const legislador = useMemo(() => legisladoresDemo.find(l => l.id === id), [id])
-
-  // Simular historial de votos para este legislador
-  const votosSimulados = useMemo(() => {
-    if (!legislador) return []
-    return votacionesDemo.map((v, i) => ({
-      ...v,
-      voto: ['a_favor', 'en_contra', 'abstencion', 'a_favor', 'a_favor', 'a_favor', 'en_contra', 'a_favor', 'abstencion', 'a_favor', 'en_contra', 'a_favor'][i] || 'a_favor'
-    }))
-  }, [legislador])
+  const votos = useMemo(() => getVotosLegislador(id), [id])
+  const stats = useMemo(() => getEstadisticasLegislador(id), [id])
 
   if (!legislador) {
     return (
@@ -32,9 +33,6 @@ export default function LegisladorDetallePage() {
     )
   }
 
-  const aFavor = votosSimulados.filter(v => v.voto === 'a_favor').length
-  const enContra = votosSimulados.filter(v => v.voto === 'en_contra').length
-  const abstenciones = votosSimulados.filter(v => v.voto === 'abstencion').length
   const initials = `${legislador.nombre.charAt(0)}${legislador.apellido_paterno.charAt(0)}`
 
   return (
@@ -63,43 +61,56 @@ export default function LegisladorDetallePage() {
 
       <div className="mt-6">
         <StatsGrid stats={[
-          { label: 'Votaciones', value: votosSimulados.length, color: 'blue' },
-          { label: 'A favor', value: aFavor, color: 'green' },
-          { label: 'En contra', value: enContra, color: 'red' },
-          { label: 'Abstenciones', value: abstenciones, color: 'yellow' },
+          { label: 'Votaciones', value: stats.total, color: 'blue' },
+          { label: 'A favor', value: stats.aFavor, color: 'green' },
+          { label: 'En contra', value: stats.enContra, color: 'red' },
+          { label: 'Abstenciones', value: stats.abstenciones, color: 'yellow' },
         ]} />
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {stats.pareos > 0 && <div className="rounded-lg border border-purple-200 bg-purple-50 p-3 text-center"><p className="text-2xl font-bold text-purple-700">{stats.pareos}</p><p className="text-xs text-purple-600">Pareos</p></div>}
+        {stats.ausentes > 0 && <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-center"><p className="text-2xl font-bold text-gray-600">{stats.ausentes}</p><p className="text-xs text-gray-500">Ausencias</p></div>}
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-center"><p className="text-2xl font-bold text-blue-700">{stats.total > 0 ? Math.round((stats.asistencia / stats.total) * 100) : 0}%</p><p className="text-xs text-blue-600">Asistencia</p></div>
       </div>
 
       <div className="mt-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-gray-900">Resumen de votacion</h2>
         <div className="mt-4">
-          <VoteBar aFavor={aFavor} enContra={enContra} abstenciones={abstenciones} />
+          <VoteBar aFavor={stats.aFavor} enContra={stats.enContra} abstenciones={stats.abstenciones} />
         </div>
       </div>
 
       <div className="mt-6">
-        <h2 className="text-lg font-semibold text-gray-900">Historial de votaciones</h2>
-        <div className="mt-4 space-y-3">
-          {votosSimulados.map(v => (
-            <div key={v.id} className="flex items-center justify-between rounded-lg border border-gray-100 bg-white p-4 hover:bg-gray-50 transition-colors">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-gray-900">{v.descripcion}</p>
-                <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
-                  <span className="font-mono">{v.boletin}</span>
-                  <span>|</span>
-                  <span>{new Date(v.fecha).toLocaleDateString('es-CL')}</span>
+        <h2 className="text-lg font-semibold text-gray-900">Historial de votaciones ({votos.length})</h2>
+        <p className="mt-1 text-sm text-gray-500">Datos reales obtenidos de opendata.camara.cl y tramitacion.senado.cl</p>
+        {votos.length === 0 ? (
+          <p className="mt-4 text-center text-sm text-gray-400">No hay votos registrados para este legislador.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {votos.map(v => (
+              <div key={`${v.votacion_id}-${v.legislador_id}`} className="flex items-center justify-between rounded-lg border border-gray-100 bg-white p-4 hover:bg-gray-50 transition-colors">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-gray-900">{v.votacion.descripcion}</p>
+                  <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
+                    <span className="font-mono">{v.votacion.boletin}</span>
+                    <span>|</span>
+                    <span className="capitalize">{v.votacion.camara === 'diputados' ? 'Camara' : 'Senado'}</span>
+                    <span>|</span>
+                    <span>{new Date(v.votacion.fecha).toLocaleDateString('es-CL', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                    <span>|</span>
+                    <span className={v.votacion.resultado === 'aprobado' ? 'text-green-500' : v.votacion.resultado === 'rechazado' ? 'text-red-500' : 'text-yellow-500'}>
+                      {v.votacion.resultado}
+                    </span>
+                  </div>
                 </div>
+                <span className={`ml-4 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${votoColors[v.voto] || votoColors.ausente}`}>
+                  {votoLabels[v.voto] || v.voto}
+                </span>
               </div>
-              <span className={`ml-4 rounded-full px-3 py-1 text-xs font-medium ${
-                v.voto === 'a_favor' ? 'bg-green-100 text-green-800' :
-                v.voto === 'en_contra' ? 'bg-red-100 text-red-800' :
-                'bg-yellow-100 text-yellow-800'
-              }`}>
-                {v.voto === 'a_favor' ? 'A favor' : v.voto === 'en_contra' ? 'En contra' : 'Abstencion'}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
